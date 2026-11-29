@@ -1,67 +1,38 @@
-name: Verify OmniSetup Clean Room
+name: Interactive Windows VM (CRD)
 on:
   workflow_dispatch:
+    inputs:
+      crd_command:
+        description: 'Dán lệnh Windows (Cmd) từ Chrome Remote Desktop'
+        required: true
+        type: string
+      pin:
+        description: 'Mã PIN 6 số'
+        required: true
+        default: '123456'
+        type: string
 
 jobs:
-  verify-windows:
+  remote-windows:
     runs-on: windows-latest
     steps:
-      - name: Download OmniSetup.exe from Release
+      - name: Download & Extract OmniSetup.exe
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           New-Item -ItemType Directory -Path C:\TestArea -Force | Out-Null
           gh release download v0.1.0 -R ${{ github.repository }} -p "OmniSetup.exe" -D C:\TestArea
-
-      - name: Extract, Open Settings & Usage Quota Popup
-        run: |
           C:\TestArea\OmniSetup.exe --out C:\OmniIDE --quiet
-          Start-Process -FilePath "C:\OmniIDE\run_omniide.bat" -WorkingDirectory "C:\OmniIDE"
-          Start-Sleep -Seconds 18
 
-          Add-Type -AssemblyName System.Windows.Forms
-          Add-Type @"
-          using System;
-          using System.Runtime.InteropServices;
-          public class MouseSim {
-            [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
-            [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);
-            public static void Click(int x, int y) {
-              SetCursorPos(x, y);
-              System.Threading.Thread.Sleep(300);
-              mouse_event(0x0002, 0, 0, 0, 0);
-              mouse_event(0x0004, 0, 0, 0, 0);
-            }
-          }
-          "@
-
-          # 1. Bấm mở Agent & MCP Hub (nút ở giữa màn hình Welcome)
-          [MouseSim]::Click(468, 515)
-          Start-Sleep -Seconds 2
-
-          # 2. Bấm icon bánh răng Settings trên thanh công cụ trên cùng
-          [MouseSim]::Click(824, 65)
-          Start-Sleep -Seconds 2
-
-          # 3. Bấm vào nút chọn model ở góc dưới bên phải để bung menu
-          [MouseSim]::Click(850, 695)
-          Start-Sleep -Seconds 2
-
-          # 4. Bấm vào "View Usage" ngay phía trên nút chọn model
-          [MouseSim]::Click(850, 640)
-          Start-Sleep -Seconds 3
-
-      - name: Capture Full Screen
+      - name: Install & Start Chrome Remote Desktop
+        shell: cmd
         run: |
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-          $graphics = [System.Drawing.Graphics]::FromImage($bmp)
-          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-          $bmp.Save("C:\TestArea\omniide-quota-clean.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          curl -L -o C:\TestArea\crd.msi https://dl.google.com/dl/edgedl/chrome-remote-desktop/chromeremotedesktophost.msi
+          msiexec /i C:\TestArea\crd.msi /quiet /norestart
+          timeout /t 10 /nobreak >nul
+          ${{ github.event.inputs.crd_command }} --pin=${{ github.event.inputs.pin }}
 
-      - name: Upload Screenshot Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: omniide-quota-screenshot
-          path: C:\TestArea\omniide-quota-clean.png
+      - name: Launch OmniIDE & Keep VM Alive (15 mins)
+        run: |
+          Start-Process -FilePath "C:\OmniIDE\run_omniide.bat" -WorkingDirectory "C:\OmniIDE"
+          Start-Sleep -Seconds 900
