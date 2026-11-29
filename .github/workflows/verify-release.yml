@@ -1,0 +1,28 @@
+name: Verify OmniSetup Clean Room
+on:
+  workflow_dispatch:
+
+jobs:
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Download OmniSetup.exe from Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Path C:\TestArea -Force | Out-Null
+          gh release download v0.1.0 -p "OmniSetup.exe" -D C:\TestArea
+
+      - name: Extract & Check Zero-C-Leak
+        run: |
+          C:\TestArea\OmniSetup.exe --out C:\OmniIDE --quiet
+          if (Test-Path "$env:LOCALAPPDATA\OmniIDE") { throw "Leak detected in LocalAppData!" }
+
+      - name: Verify Clean Auth State & Toolchains
+        run: |
+          $cfg = Get-Content "C:\OmniIDE\data\config\settings.json" -Raw
+          Write-Host "Settings: $cfg"
+          if (Test-Path "C:\OmniIDE\data\config\auth.enc") { throw "Auth file leaked!" }
+          if (Test-Path "C:\OmniIDE\data\config\auth_state.json") { throw "Auth state leaked!" }
+          C:\OmniIDE\toolchains\cli\agy.exe --version
+          C:\OmniIDE\toolchains\py312\python.exe -c "import torch, polars; print('ML OK')"
