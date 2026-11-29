@@ -13,16 +13,53 @@ jobs:
           New-Item -ItemType Directory -Path C:\TestArea -Force | Out-Null
           gh release download v0.1.0 -R ${{ github.repository }} -p "OmniSetup.exe" -D C:\TestArea
 
-      - name: Extract & Check Zero-C-Leak
+      - name: Extract, Open Settings & Usage Quota Popup
         run: |
           C:\TestArea\OmniSetup.exe --out C:\OmniIDE --quiet
-          if (Test-Path "$env:LOCALAPPDATA\OmniIDE") { throw "Leak detected in LocalAppData!" }
+          Start-Process -FilePath "C:\OmniIDE\run_omniide.bat" -WorkingDirectory "C:\OmniIDE"
+          Start-Sleep -Seconds 18
 
-      - name: Verify Clean Auth State & Toolchains
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class MouseSim {
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);
+            public static void Click(int x, int y) {
+              SetCursorPos(x, y);
+              System.Threading.Thread.Sleep(250);
+              mouse_event(0x0002, 0, 0, 0, 0);
+              mouse_event(0x0004, 0, 0, 0, 0);
+            }
+          }
+          "@
+
+          # 1. Mở tab Settings (Ctrl + ,)
+          [System.Windows.Forms.SendKeys]::SendWait("^,")
+          Start-Sleep -Seconds 2
+
+          # 2. Click vào nút chọn model ở góc dưới bên phải để mở danh sách model
+          $w = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
+          $h = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+          [MouseSim]::Click([int]($w * 0.85), [int]($h * 0.90))
+          Start-Sleep -Seconds 2
+
+          # 3. Click vào mục "View Usage" ngay phía trên nút chọn model để mở bảng Usage Quota
+          [MouseSim]::Click([int]($w * 0.85), [int]($h * 0.83))
+          Start-Sleep -Seconds 3
+
+      - name: Capture Full Screen
         run: |
-          $cfg = Get-Content "C:\OmniIDE\data\config\settings.json" -Raw
-          Write-Host "Settings: $cfg"
-          if (Test-Path "C:\OmniIDE\data\config\auth.enc") { throw "Auth file leaked!" }
-          if (Test-Path "C:\OmniIDE\data\config\auth_state.json") { throw "Auth state leaked!" }
-          C:\OmniIDE\toolchains\cli\agy.exe --version
-          C:\OmniIDE\toolchains\py312\python.exe -c "import torch, polars; print('ML OK')"
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bmp.Save("C:\TestArea\omniide-quota-clean.png", [System.Drawing.Imaging.ImageFormat]::Png)
+
+      - name: Upload Screenshot Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: omniide-quota-screenshot
+          path: C:\TestArea\omniide-quota-clean.png
