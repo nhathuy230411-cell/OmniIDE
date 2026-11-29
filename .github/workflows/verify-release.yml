@@ -11,7 +11,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           New-Item -ItemType Directory -Path C:\TestArea -Force | Out-Null
-          gh release download v0.1.0 -p "OmniSetup.exe" -D C:\TestArea
+          gh release download v0.1.0 -R ${{ github.repository }} -p "OmniSetup.exe" -D C:\TestArea
 
       - name: Extract & Check Zero-C-Leak
         run: |
