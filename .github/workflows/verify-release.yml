@@ -28,25 +28,27 @@ jobs:
             [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);
             public static void Click(int x, int y) {
               SetCursorPos(x, y);
-              System.Threading.Thread.Sleep(250);
+              System.Threading.Thread.Sleep(300);
               mouse_event(0x0002, 0, 0, 0, 0);
               mouse_event(0x0004, 0, 0, 0, 0);
             }
           }
           "@
 
-          # 1. Mở tab Settings (Ctrl + ,)
-          [System.Windows.Forms.SendKeys]::SendWait("^,")
+          # 1. Bấm mở Agent & MCP Hub (nút ở giữa màn hình Welcome)
+          [MouseSim]::Click(468, 515)
           Start-Sleep -Seconds 2
 
-          # 2. Click vào nút chọn model ở góc dưới bên phải để mở danh sách model
-          $w = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
-          $h = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
-          [MouseSim]::Click([int]($w * 0.85), [int]($h * 0.90))
+          # 2. Bấm icon bánh răng Settings trên thanh công cụ trên cùng
+          [MouseSim]::Click(824, 65)
           Start-Sleep -Seconds 2
 
-          # 3. Click vào mục "View Usage" ngay phía trên nút chọn model để mở bảng Usage Quota
-          [MouseSim]::Click([int]($w * 0.85), [int]($h * 0.83))
+          # 3. Bấm vào nút chọn model ở góc dưới bên phải để bung menu
+          [MouseSim]::Click(850, 695)
+          Start-Sleep -Seconds 2
+
+          # 4. Bấm vào "View Usage" ngay phía trên nút chọn model
+          [MouseSim]::Click(850, 640)
           Start-Sleep -Seconds 3
 
       - name: Capture Full Screen
